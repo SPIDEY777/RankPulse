@@ -1,13 +1,22 @@
-package com.demo.ranktracker;
+package com.ranktracker;
 
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
 public class RanktrackerApplication {
 
 	public static void main(String[] args) {
 		SpringApplication.run(RanktrackerApplication.class, args);
+	}
+
+	@Bean
+	CommandLineRunner tryit(RankTracker rankTracker) {
+		return args -> {
+			rankTracker.check("spring boot tutorial embarkx");
+		};
 	}
 
 }
