@@ -104,6 +104,11 @@ button {
     white-space: nowrap;
 }
 
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 .add-keyword {
     display: flex;
     gap: 8px;

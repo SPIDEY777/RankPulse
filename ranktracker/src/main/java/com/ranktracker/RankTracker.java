@@ -6,14 +6,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -23,7 +24,9 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-@Controller
+@RestController
+@RequestMapping("/api")
+@CrossOrigin(origins = {"http://localhost:5173", "http://127.0.0.1:5173"})
 public class RankTracker {
     private final SearchApiClient searchApi;
     private final String domain;
@@ -61,16 +64,31 @@ public class RankTracker {
                 position == null ? "Not in top 100" : "#" + position);
     }
 
+    @GetMapping("/dashboard")
+    public DashboardResponse dashboard() {
+        return buildDashboard();
+    }
 
-    @GetMapping("/")
-    public String dashboard(Model model) {
-        // read from DB
+    @PostMapping("/keywords")
+    public ResponseEntity<?> addKeyword(@RequestBody(required = false) KeywordRequest request) {
+        String keyword = request == null || request.keyword() == null ? "" : request.keyword().strip();
+        if (keyword.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Keyword must not be blank."));
+        }
+        try {
+            check(keyword); // check right away, so you don't wait until tomorrow to see a number
+            return ResponseEntity.ok(buildDashboard());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Failed to check keyword."));
+        }
+    }
+
+    private DashboardResponse buildDashboard() {
         List<Ranking> rankings = db.sql("SELECT keyword, checked_on, position FROM ranking ORDER BY checked_on")
                 .query(Ranking.class).list();
         Map<String, List<Ranking>> byKeyword = rankings.stream()
                 .collect(Collectors.groupingBy(Ranking::keyword, TreeMap::new, Collectors.toList()));
         List<LocalDate> days = rankings.stream().map(Ranking::checkedOn).distinct().toList();
-
 
         // Table: latest position vs the check before it
         List<Row> rows = byKeyword.values().stream().map(history -> {
@@ -86,26 +104,7 @@ public class RankTracker {
                         .map(Ranking::position).orElse(null))
                 .toList()));
 
-        model.addAttribute("domain", domain);
-        model.addAttribute("rows", rows);
-        model.
-                addAttribute("days", days);
-        model.addAttribute("lines", lines);
-
-        return "dashboard";
-    }
-
-    @PostMapping("/keywords")
-    public String addKeyword(@RequestParam String keyword,
-                             RedirectAttributes redirect) {
-        try {
-            if (!keyword.isBlank()) {
-                check(keyword.strip()); // check right away, so you don't wait until tomorrow to see a number
-            }
-        } catch (Exception e) {
-            redirect.addFlashAttribute("error", e.getMessage());
-        }
-        return "redirect:/";
+        return new DashboardResponse(domain, rows, days, lines);
     }
 
     @Scheduled(cron = "${tracker.check-cron}")
@@ -127,6 +126,12 @@ public class RankTracker {
         }
         String normalized = candidateDomain.trim().toLowerCase(Locale.ROOT);
         return normalized.equals(domain) || normalized.endsWith("." + domain);
+    }
+
+    record KeywordRequest(String keyword) {
+    }
+
+    record DashboardResponse(String domain, List<Row> rows, List<LocalDate> days, Map<String, List<Integer>> lines) {
     }
 
     record Ranking(String keyword, LocalDate checkedOn, Integer position) {
