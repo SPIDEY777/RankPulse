@@ -1,0 +1,26 @@
+services:
+  backend:
+    build: ./ranktracker
+    restart: unless-stopped
+    environment:
+      SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+      TRACKER_DOMAIN: ${TRACKER_DOMAIN:-baeldung.com}
+      TRACKER_CHECK_CRON: ${TRACKER_CHECK_CRON:-0 0 8 * * *}
+      TZ: ${TZ:-Asia/Kolkata}
+    volumes:
+      - ranktracker-data:/app/data
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    environment:
+      BACKEND_URL: http://backend:8080
+      AUTH_USER: ${AUTH_USER:-admin}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-}
+    depends_on:
+      - backend
+
+volumes:
+  ranktracker-data:

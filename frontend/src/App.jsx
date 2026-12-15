@@ -1,6 +1,22 @@
 import { useEffect, useState } from 'react'
 import PositionChart from './components/PositionChart.jsx'
 
+async function parseResponse(response, fallbackMessage) {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      response.ok
+        ? 'Unexpected response from server.'
+        : 'Backend is unavailable or still starting up. Please try again.'
+    )
+  }
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(data.error || fallbackMessage)
+  }
+  return data
+}
+
 export default function App() {
   const [dashboard, setDashboard] = useState({
     domain: '',
@@ -20,10 +36,7 @@ export default function App() {
       try {
         setLoading(true)
         const response = await fetch('/api/dashboard', { signal: controller.signal })
-        const data = await response.json()
-        if (!response.ok) {
-          throw new Error(data.error || 'Failed to load dashboard.')
-        }
+        const data = await parseResponse(response, 'Failed to load dashboard.')
         setDashboard(data)
         setError('')
       } catch (err) {
@@ -56,10 +69,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keyword: trimmed }),
       })
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error || 'Something went wrong.')
-      }
+      const data = await parseResponse(response, 'Something went wrong.')
       setDashboard(data)
       setKeyword('')
     } catch (err) {
